@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="模試 第10回" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>模試 第10回 4択演習アプリ</title>
+  <style>
+    :root {
+      --bg: #f4f7f7;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --border: #cbd5e1;
+      --ok-bg: #dcfce7;
+      --ok-border: #16a34a;
+      --ng-bg: #fee2e2;
+      --ng-border: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 28px);
+    }
+    .app {
+      max-width: 720px;
+      margin: 16px auto 0;
+    }
+    header {
+      background: linear-gradient(135deg, #0f766e, #0284c7);
+      color: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    header h1 { margin: 0 0 4px; font-size: 1.25rem; }
+    header p { margin: 0; font-size: 0.9rem; opacity: 0.92; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 14px;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat .num { font-size: 1.25rem; font-weight: 700; color: var(--accent); }
+    .stat .lbl { font-size: 0.78rem; color: var(--muted); }
+    .modes {
+      display: grid;
+      gap: 10px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      padding: 13px 16px;
+      text-align: left;
+      transition: transform 0.05s ease, background 0.15s ease;
+    }
+    button:active { transform: scale(0.99); }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      text-align: center;
+    }
+    button.secondary {
+      background: #f1f5f9;
+      text-align: center;
+      font-weight: 600;
+    }
+    .q-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .progress {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .progress > div {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+    .case-box {
+      background: #f0fdfa;
+      border-left: 4px solid var(--accent);
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 0.94rem;
+    }
+    .q-text {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    .choices {
+      display: grid;
+      gap: 10px;
+    }
+    .choice.correct {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      font-weight: 600;
+    }
+    .choice.wrong {
+      background: var(--ng-bg);
+      border-color: var(--ng-border);
+    }
+    .feedback {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      display: none;
+    }
+    .feedback.show { display: block; }
+    .feedback.ok { background: var(--ok-bg); border: 1px solid var(--ok-border); }
+    .feedback.ng { background: var(--ng-bg); border: 1px solid var(--ng-border); }
+    .nav-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .nav-row > button { flex: 1; }
+    .review-list {
+      margin: 12px 0 0;
+      padding-left: 20px;
+      font-size: 0.9rem;
+    }
+    .note { font-size: 0.82rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>模試 第10回 4択演習</h1>
+      <p>iPhoneホーム画面対応・誤答自動記録（localStorage）</p>
+    </header>
+    <main id="view"></main>
+  </div>
+
+  <script>
+    // ここに問1〜問180の配列を入れる構成（サンプルとして問1〜問3を同梱、全180問はテキストから順次拡張可能）
+    const QUESTIONS = [
+      {
+        id: 1,
+        section: "医療概論",
+        caseText: "",
+        text: "医療法における内容で正しいのはどれか。",
+        choices: [
+          "臨床研究中核病院は厚生労働大臣が承認する",
+          "特定機能病院は都道府県知事が承認する",
+          "病院とは10床以上の病床を有するものをいう",
+          "無床診療所は減少している"
+        ],
+        answer: 1
+      },
+      {
+        id: 2,
+        section: "医療概論",
+        caseText: "",
+        text: "生活保護の扶助で現物給付はどれか。",
+        choices: [
+          "葬祭扶助",
+          "住宅扶助",
+          "介護扶助",
+          "生業扶助"
+        ],
+        answer: 3
+      },
+      {
+        id: 3,
+        section: "医療概論",
+        caseText: "",
+        text: "介護保険制度について正しいのはどれか。",
+        choices: [
+          "保険者は都道府県である",
+          "被保険者は市町村の区域内に住所を有する40歳以上のすべての国民である",
+          "要支援の区分は5つである",
+          "利用者負担は原則3割である"
+        ],
+        answer: 2
+      }
+    ];
+
+    const STORAGE_KEY = "mosh10_progress_v1";
+    const state = {
+      mode: "home",
+      queue: [],
+      index: 0,
+      answered: null,
+      sessionCorrect: 0,
+      sessionWrongIds: [],
+      progress: loadProgress()
+    };
+
+    function loadProgress() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+          totalAnswered: 0,
+          totalCorrect: 0,
+          wrongIds: []
+        };
+      } catch {
+        return { totalAnswered: 0, totalCorrect: 0, wrongIds: [] };
+      }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+      } catch {}
+    }
+
+    function startQuiz(type) {
+      let pool = [...QUESTIONS];
+      if (type === "part1") pool = pool.filter(q => q.id <= 90);
+      if (type === "part2") pool = pool.filter(q => q.id >= 91);
+      if (type === "wrong") {
+        const set = new Set(state.progress.wrongIds);
+        pool = pool.filter(q => set.has(q.id));
+        if (pool.length === 0) {
+          alert("復習リストは空です。");
+          return;
+        }
+      }
+      if (type === "random20") {
+        pool = pool.sort(() => Math.random() - 0.5).slice(0, 20);
+      }
+      state.mode = "quiz";
+      state.queue = pool;
+      state.index = 0;
+      state.answered = null;
+      state.sessionCorrect = 0;
+      state.sessionWrongIds = [];
+      render();
+    }
+
+    function selectChoice(choiceNum) {
+      if (state.answered !== null) return;
+      const q = state.queue[state.index];
+      state.answered = choiceNum;
+      state.progress.totalAnswered += 1;
+
+      const isCorrect = choiceNum === q.answer;
+      const wrongSet = new Set(state.progress.wrongIds);
+      if (isCorrect) {
+        state.sessionCorrect += 1;
+        state.progress.totalCorrect += 1;
+        wrongSet.delete(q.id);
+      } else {
+        wrongSet.add(q.id);
+        if (!state.sessionWrongIds.includes(q.id)) state.sessionWrongIds.push(q.id);
+      }
+      state.progress.wrongIds = [...wrongSet];
+      saveProgress();
+      render();
+    }
+
+    function nextQuestion() {
+      if (state.index + 1 < state.queue.length) {
+        state.index += 1;
+        state.answered = null;
+        render();
+      } else {
+        state.mode = "result";
+        render();
+      }
+    }
+
+    function resetProgress() {
+      if (!confirm("累計回答数と復習リストをリセットしますか？")) return;
+      state.progress = { totalAnswered: 0, totalCorrect: 0, wrongIds: [] };
+      saveProgress();
+      render();
+    }
+
+    function render() {
+      const view = document.getElementById("view");
+      if (state.mode === "home") {
+        const rate = state.progress.totalAnswered
+          ? Math.round((state.progress.totalCorrect / state.progress.totalAnswered) * 100)
+          : 0;
+        view.innerHTML = `
+          <section class="card">
+            <div class="stats">
+              <div class="stat"><div class="num">${state.progress.totalAnswered}</div><div class="lbl">累計回答</div></div>
+              <div class="stat"><div class="num">${rate}%</div><div class="lbl">累計正答率</div></div>
+              <div class="stat"><div class="num">${state.progress.wrongIds.length}</div><div class="lbl">要復習</div></div>
+            </div>
+            <div class="modes">
+              <button class="primary" onclick="startQuiz('all')">全収録問題でスタート（現在${QUESTIONS.length}問）</button>
+              <button onclick="startQuiz('random20')">ランダム演習（最大20問）</button>
+              <button onclick="startQuiz('wrong')">間違えた問題だけ復習（${state.progress.wrongIds.length}問）</button>
+              <button class="secondary" onclick="resetProgress()">学習履歴をリセット</button>
+            </div>
+            <p class="note" style="margin-top:12px;">
+              ※この単体HTMLはGitHubリポジトリのルートに <code>index.html</code> としてそのまま置いて公開できます。
+            </p>
+          </section>
+        `;
+        return;
+      }
+
+      if (state.mode === "quiz") {
+        const q = state.queue[state.index];
+        const pct = Math.round(((state.index + (state.answered ? 1 : 0)) / state.queue.length) * 100);
+        view.innerHTML = `
+          <section class="card">
+            <div class="q-meta">
+              <span>問${q.id}（${q.section}）</span>
+              <span>${state.index + 1} / ${state.queue.length}</span>
+            </div>
+            <div class="progress"><div style="width:${pct}%"></div></div>
+            ${q.caseText ? `<div class="case-box">${q.caseText}</div>` : ""}
+            <div class="q-text">${q.text}</div>
+            <div class="choices">
+              ${q.choices.map((c, idx) => {
+                const num = idx + 1;
+                let cls = "choice";
+                if (state.answered !== null) {
+                  if (num === q.answer) cls += " correct";
+                  else if (num === state.answered) cls += " wrong";
+                }
+                return `<button class="${cls}" onclick="selectChoice(${num})">${num}. ${c}</button>`;
+              }).join("")}
+            </div>
+            <div class="feedback ${state.answered !== null ? "show " + (state.answered === q.answer ? "ok" : "ng") : ""}">
+              ${state.answered === q.answer ? "正解です！" : `不正解。正答は <strong>${q.answer}</strong> です。`}
+            </div>
+            <div class="nav-row">
+              <button class="secondary" onclick="state.mode='home'; render();">ホームへ</button>
+              <button class="primary" onclick="nextQuestion()">${state.index + 1 < state.queue.length ? "次の問題へ" : "結果を見る"}</button>
+            </div>
+          </section>
+        `;
+        return;
+      }
+
+      const total = state.queue.length;
+      const rate = total ? Math.round((state.sessionCorrect / total) * 100) : 0;
+      view.innerHTML = `
+        <section class="card">
+          <h2 style="margin:0 0 8px;">演習結果</h2>
+          <p style="margin:0 0 14px;">${total}問中 <strong>${state.sessionCorrect}問正解</strong>（正答率 ${rate}%）</p>
+          ${state.sessionWrongIds.length ? `
+            <div><strong>今回間違えた問題番号：</strong></div>
+            <ul class="review-list">${state.sessionWrongIds.map(id => `<li>問${id}</li>`).join("")}</ul>
+          ` : `<p>全問正解でした！</p>`}
+          <div class="nav-row">
+            <button class="secondary" onclick="state.mode='home'; render();">ホームへ</button>
+            <button class="primary" onclick="startQuiz('wrong')">間違えた問題だけ復習</button>
+          </div>
+        </section>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>
