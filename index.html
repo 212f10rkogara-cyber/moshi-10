@@ -176,6 +176,14 @@
   <script>
     // ここに問1〜問180の配列を入れる構成（サンプルとして問1〜問3を同梱、全180問はテキストから順次拡張可能）
    const QUESTIONS = [
+     // 総合問題の2問目に1問目のcaseTextを自動で引き継ぐ
+for (const id of [86, 88, 90, 152, 154, 156, 158, 160]) {
+  const prev = QUESTIONS.find(q => q.id === id - 1);
+  const curr = QUESTIONS.find(q => q.id === id);
+  if (prev && curr && !curr.caseText) {
+    curr.caseText = prev.caseText;
+  }
+}
   { id: 1, section: "医療概論", caseText: "", text: "医療法における内容で正しいのはどれか。", choices: ["臨床研究中核病院は厚生労働大臣が承認する", "特定機能病院は都道府県知事が承認する", "病院とは10床以上の病床を有するものをいう", "無床診療所は減少している"], answer: 1 },
   { id: 2, section: "医療概論", caseText: "", text: "生活保護の扶助で現物給付はどれか。", choices: ["葬祭扶助", "住宅扶助", "介護扶助", "生業扶助"], answer: 3 },
   { id: 3, section: "医療概論", caseText: "", text: "介護保険制度について正しいのはどれか。", choices: ["保険者は都道府県である", "被保険者は市町村の区域内に住所を有する40歳以上のすべての国民である", "要支援の区分は5つである", "利用者負担は原則3割である"], answer: 2 },
