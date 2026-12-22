@@ -124,6 +124,13 @@
       font-weight: 700;
     }
 
+    button.toggle.is-on {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
     button.warn {
       color: var(--ng-text);
       border-color: #e4b5b5;
@@ -273,6 +280,7 @@
         <option value="random">ランダム</option>
         <option value="wrong">間違えた問題だけ</option>
       </select>
+      <button class="toggle is-on" id="shuffleChoicesBtn" type="button" aria-pressed="true">選択肢シャッフル: ON</button>
       <button class="primary" id="startBtn" type="button">この条件で開始</button>
       <button class="warn" id="resetBtn" type="button">履歴リセット</button>
     </section>
@@ -298,7 +306,7 @@
         </div>
       </div>
       <div class="note">
-        ※ 回答履歴・誤答リストはこの端末のブラウザ（localStorage）にのみ保存されます。
+        ※ 回答履歴・誤答リスト・選択肢の並び順はこの端末のブラウザ（localStorage）にのみ保存されます。
       </div>
     </main>
   </div>
@@ -497,17 +505,32 @@
 
     const STORAGE_KEY = "moshi10_state_v1";
 
+    function createDefaultOrder() {
+      return [1, 2, 3, 4];
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { answers: {}, wrongIds: [] };
+        if (!raw) return { answers: {}, wrongIds: [], shuffleChoices: true, choiceOrders: {} };
         const parsed = JSON.parse(raw);
         return {
           answers: parsed.answers && typeof parsed.answers === "object" ? parsed.answers : {},
-          wrongIds: Array.isArray(parsed.wrongIds) ? parsed.wrongIds : []
+          wrongIds: Array.isArray(parsed.wrongIds) ? parsed.wrongIds : [],
+          shuffleChoices: typeof parsed.shuffleChoices === "boolean" ? parsed.shuffleChoices : true,
+          choiceOrders: parsed.choiceOrders && typeof parsed.choiceOrders === "object" ? parsed.choiceOrders : {}
         };
       } catch {
-        return { answers: {}, wrongIds: [] };
+        return { answers: {}, wrongIds: [], shuffleChoices: true, choiceOrders: {} };
       }
     }
 
@@ -517,6 +540,7 @@
 
     const sectionSelect = document.getElementById("sectionSelect");
     const modeSelect = document.getElementById("modeSelect");
+    const shuffleChoicesBtn = document.getElementById("shuffleChoicesBtn");
     const startBtn = document.getElementById("startBtn");
     const resetBtn = document.getElementById("resetBtn");
     const countBadge = document.getElementById("countBadge");
@@ -533,6 +557,42 @@
 
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function syncShuffleButton() {
+      const on = Boolean(state.shuffleChoices);
+      shuffleChoicesBtn.textContent = `選択肢シャッフル: ${on ? "ON" : "OFF"}`;
+      shuffleChoicesBtn.setAttribute("aria-pressed", String(on));
+      shuffleChoicesBtn.classList.toggle("is-on", on);
+    }
+
+    function getChoiceOrder(questionId, forceReshuffle = false) {
+      if (!state.shuffleChoices) {
+        return createDefaultOrder();
+      }
+      const key = String(questionId);
+      const saved = state.choiceOrders[key];
+      const isValid =
+        Array.isArray(saved) &&
+        saved.length === 4 &&
+        [1, 2, 3, 4].every((n) => saved.includes(n));
+
+      if (!forceReshuffle && isValid) {
+        return saved;
+      }
+
+      const nextOrder = shuffleArray(createDefaultOrder());
+      state.choiceOrders[key] = nextOrder;
+      saveState();
+      return nextOrder;
+    }
+
+    function reshuffleQueueOrders() {
+      if (!state.shuffleChoices) return;
+      for (const qid of queue) {
+        state.choiceOrders[String(qid)] = shuffleArray(createDefaultOrder());
+      }
+      saveState();
     }
 
     function initSections() {
@@ -574,18 +634,17 @@
       queue = list.map((q) => q.id);
 
       if (mode === "random") {
-        for (let i = queue.length - 1; i > 0; i -= 1) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [queue[i], queue[j]] = [queue[j], queue[i]];
-        }
+        queue = shuffleArray(queue);
       }
 
+      reshuffleQueueOrders();
       cursor = 0;
       render();
     }
 
     function render() {
       updateStats();
+      syncShuffleButton();
 
       if (queue.length === 0) {
         posLabel.textContent = "0 / 0";
@@ -615,23 +674,25 @@
       choicesEl.innerHTML = "";
 
       const picked = state.answers[String(q.id)];
+      const order = getChoiceOrder(q.id);
 
-      q.choices.forEach((choiceText, idx) => {
-        const num = idx + 1;
+      order.forEach((origNum, displayIdx) => {
+        const displayNum = displayIdx + 1;
+        const choiceText = q.choices[origNum - 1];
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "choice";
-        btn.innerHTML = `<span class="num">${num}.</span><span>${choiceText}</span>`;
+        btn.innerHTML = `<span class="num">${displayNum}.</span><span>${choiceText}</span>`;
 
         if (picked !== undefined) {
-          if (num === q.answer) btn.classList.add("correct");
-          if (num === picked && picked !== q.answer) btn.classList.add("wrong");
+          if (origNum === q.answer) btn.classList.add("correct");
+          if (origNum === picked && picked !== q.answer) btn.classList.add("wrong");
         }
 
         btn.addEventListener("click", () => {
-          state.answers[String(q.id)] = num;
+          state.answers[String(q.id)] = origNum;
           const wrongSet = new Set(state.wrongIds);
-          if (num === q.answer) {
+          if (origNum === q.answer) {
             wrongSet.delete(q.id);
           } else {
             wrongSet.add(q.id);
@@ -646,10 +707,12 @@
 
       if (picked !== undefined) {
         const isOk = picked === q.answer;
+        const correctDisplayNum = order.indexOf(q.answer) + 1;
+        const pickedDisplayNum = order.indexOf(picked) + 1;
         feedbackEl.className = `feedback show ${isOk ? "ok" : "ng"}`;
         feedbackEl.textContent = isOk
-          ? `正解です！（正答：${q.answer}）`
-          : `不正解です。あなたの解答：${picked} ／ 正答：${q.answer}`;
+          ? `正解です！（正答：${correctDisplayNum}）`
+          : `不正解です。あなたの解答：${pickedDisplayNum} ／ 正答：${correctDisplayNum}`;
       } else {
         feedbackEl.className = "feedback";
         feedbackEl.textContent = "";
@@ -659,10 +722,24 @@
       nextBtn.disabled = cursor >= queue.length - 1;
     }
 
+    shuffleChoicesBtn.addEventListener("click", () => {
+      state.shuffleChoices = !state.shuffleChoices;
+      if (state.shuffleChoices) {
+        reshuffleQueueOrders();
+      }
+      saveState();
+      render();
+    });
+
     startBtn.addEventListener("click", buildQueue);
     resetBtn.addEventListener("click", () => {
-      if (!confirm("解答履歴と要復習リストをリセットしますか？")) return;
-      state = { answers: {}, wrongIds: [] };
+      if (!confirm("解答履歴・要復習リスト・選択肢の並び順をリセットしますか？")) return;
+      state = {
+        answers: {},
+        wrongIds: [],
+        shuffleChoices: state.shuffleChoices,
+        choiceOrders: {}
+      };
       saveState();
       render();
     });
